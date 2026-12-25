@@ -878,7 +878,7 @@
         });
         qrImg.addEventListener("click", openOverlay);
 
-        var API = "https://broad-wave-6e95.yeg93680.workers.dev";
+        var API = "https://mote-phoe-api.pages.dev";
         fetch(API + "/stats").then(function(r){return r.json()}).then(function(st){
           document.getElementById("stat-count").textContent = st.count;
           document.getElementById("stat-total").textContent = formatAmount(st.total);
