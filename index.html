@@ -539,7 +539,20 @@
       @media (prefers-reduced-motion: reduce) {
         * { transition: none !important; }
       }
-    </style>
+    
+      /* Dark emerald theme */
+      :root { --bg:#07140f; --card:#0e241b; --ink:#f2f7f3; --navy:#0f5132; --muted:#a7c4b2; --faint:#7fa08d; --line:#1e4232; --panel:#0a1d15; --shadow:0 8px 28px rgba(0,0,0,.45); }
+      body { background: radial-gradient(120% 60% at 50% 0%, #123b2a 0%, #07140f 55%); }
+      header, .topbar { background: rgba(7,20,15,.92) !important; color:#fff; }
+      .card, section, .profile-card { border:1px solid #1e4232; }
+      .amount-btn { background:#0a1d15; color:#f2f7f3; border-color:#1e4232; }
+      .amount-btn.selected { background: linear-gradient(135deg,#0f5132,#198754); border-color:#d4af37; box-shadow:0 0 18px rgba(212,175,55,.35); }
+      .wallet-tab { background:#0a1d15; color:#d8e8dd; border-color:#1e4232; }
+      .copy-btn, .qr-btn { background:#0a1d15; color:#f2f7f3; border-color:#1e4232; }
+      .field input, .field textarea, input, textarea { background:#0a1d15 !important; color:#f2f7f3 !important; border-color:#1e4232 !important; }
+      .submit-btn { background: linear-gradient(135deg,#b8860b,#d4af37) !important; color:#1a1405 !important; font-weight:800; }
+      .pill, .chip { background:#123b2a !important; color:#d8e8dd !important; }
+</style>
   </head>
   <body>
     <header class="header">
