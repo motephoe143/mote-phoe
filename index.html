@@ -914,7 +914,7 @@
           fd.append("slip", file);
           fetch(API + "/slip", { method: "POST", body: fd })
             .then(function(r){ return r.text().then(function(t){ status.textContent = t; if (r.ok) e.target.reset(); }); })
-            .catch(function(){ status.textContent = "မပို့နိုင်ပါ၊ ပြန်ကြိုးစားပါခင်ဗျာ"; })
+            .catch(function(){ status.innerHTML = "မပို့နိုင်ပါ။ <a href=\"https://t.me/MotePhoeMMBot\" target=\"_blank\" style=\"color:#ffd166;font-weight:700\">Bot ကနေ ပို့ပေးပါခင်ဗျာ</a>"; })
             .then(function(){ btn.disabled = false; });
         });
 
