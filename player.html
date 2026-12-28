@@ -46,10 +46,43 @@ var titles=(q.get("qt")||"").split("|");
 var startId=q.get("v")||ids[0]||"";
 var idx=Math.max(0,ids.indexOf(startId));
 if(!ids.length&&/^[\w-]{11}$/.test(startId))ids=[startId];
-if(titles.length<ids.length){var t0=q.get("t")||"";titles[idx]=t0;}
+if(!titles[idx])titles[idx]=q.get("t")||"";
 var auto=true,player=null,ready=false;
+var kind=q.get("kind")||(/movie|film|ဇာတ်ကား/i.test(q.get("t")||"")?"movie":"music");
+var QUEUE_API=kind==="movie"?"https://yt-movie.yeg93680.workers.dev/queue":"https://music-bot.yeg93680.workers.dev/queue";
+// Baked-in trending Myanmar songs: workers.dev is blocked in Myanmar without VPN,
+// so old single-video buttons (1/1) still get an auto-next queue with no fetch at all.
+var FALLBACK=[{"id": "C8Gci9oSnRg", "title": "Theinkpan Htun & Nan Pin Pin - ကမ်းစွန့်လှေ"}, {"id": "Q3bFaJVLlb0", "title": "ဤသို့ပြုရ - သိပ္ပံထွန်း"}, {"id": "nLyOapu_l-4", "title": "Oak Soe Khant - အနားနားတိုးခဲ့ပါ"}, {"id": "bICqnv4c_TQ", "title": "မနီးတော့တဲ့ကမ္ဘာ"}, {"id": "tF2ajfC_geY", "title": "AR-T x IVY - စောင့်နေရုံလေး"}, {"id": "lMorVhR-AWM", "title": "Bunny Phyoe - အစားထိုး"}, {"id": "FT5XBTBq1NY", "title": "Khaing Myae Thitsar, AYOON - ချစ်တတ်ပြီလား"}, {"id": "L_qkNBf63VM", "title": "မင်းအကြောင်းအိမ်မက် ~ ထူးအိမ်သင်"}, {"id": "MR2pgG4TbJk", "title": "ယဉ်ယဉ်လေးရူး - R-Zarni"}, {"id": "gDB0oPGZRLg", "title": "Thar Gan - ညို့မျက်ဝန်း"}, {"id": "v4SbMsGrwyc", "title": "စိုင်းထီးဆိုင် - ဂျိန်းဖောသူ"}, {"id": "EcxlHUzHM-w", "title": "Phyo Kyaw Htike - သစ္စာမရှိတဲ့သစ္စာ"}, {"id": "WtJ4QsuSI-Y", "title": "မြင်နိုင်မလား - ဟန်ထွန်း"}, {"id": "8665AZZtPdc", "title": "Elysian Veil - Hsu Rinaa"}];
 var titleEl=document.getElementById("title"),queueEl=document.getElementById("queue");
 function label(i){return (titles[i]||"").slice(0,80)||("သီချင်း "+(i+1));}
+function addItems(items,at){
+  var added=0;
+  (items||[]).forEach(function(x){
+    if(!x||!/^[\w-]{11}$/.test(x.id||"")||ids.indexOf(x.id)>=0)return;
+    var pos=(typeof at==="number")?at+added:ids.length;
+    ids.splice(pos,0,x.id);titles.splice(pos,0,x.title||"");added++;
+  });
+  return added;
+}
+function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+var fetching=false;
+function ensureQueue(){
+  // Single/empty queue (old buttons) or near the end: append fallback now, fetch related in background.
+  if(kind==="music"&&ids.length-idx<=2)addItems(shuffled(FALLBACK));
+  if(fetching||ids.length-idx>3)return;
+  fetching=true;
+  var cur=ids[idx],curIdx=idx,ctrl=null,timer=null;
+  try{ctrl=new AbortController();timer=setTimeout(function(){ctrl.abort();},7000);}catch(e){}
+  fetch(QUEUE_API+"?v="+encodeURIComponent(cur||"")+"&t="+encodeURIComponent(label(idx)),ctrl?{signal:ctrl.signal}:{})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      // Insert related right after the song that was playing when fetched, if still there.
+      var at=(ids[idx]===cur)?idx+1:ids.length;
+      if(addItems(d&&d.queue,at))render();
+    })
+    .catch(function(){})
+    .then(function(){fetching=false;if(timer)clearTimeout(timer);});
+}
 function render(){
   titleEl.textContent="🎵 "+(idx+1)+"/"+ids.length+" — "+label(idx);
   document.title=label(idx);
@@ -72,27 +105,28 @@ function render(){
 }
 function go(i){
   if(i<0||i>=ids.length)return;
-  idx=i;render();
+  idx=i;ensureQueue();render();
   if(ready&&player&&player.loadVideoById)player.loadVideoById(ids[idx]);
 }
 document.getElementById("prev").onclick=function(){go(idx-1);};
-document.getElementById("next").onclick=function(){go(idx+1);};
+document.getElementById("next").onclick=function(){ensureQueue();go(idx+1);};
 document.getElementById("auto").onclick=function(){auto=!auto;render();};
 function onYouTubeIframeAPIReady(){
   if(!ids.length){titleEl.textContent="video မတွေ့ပါခင်ဗျာ";return;}
+  ensureQueue();
   player=new YT.Player("player",{
     videoId:ids[idx],
     playerVars:{autoplay:1,playsinline:1,rel:0,fs:1,enablejsapi:1},
     events:{
       onReady:function(e){ready=true;try{e.target.playVideo();}catch(_){}},
       onStateChange:function(e){
-        if(e.data===YT.PlayerState.ENDED&&auto&&idx<ids.length-1)go(idx+1);
+        if(e.data===YT.PlayerState.ENDED&&auto){ensureQueue();if(idx<ids.length-1)go(idx+1);}
       }
     }
   });
   render();
 }
-if(ids.length)render();else titleEl.textContent="video မတွေ့ပါခင်ဗျာ";
+if(ids.length){ensureQueue();render();}else titleEl.textContent="video မတွေ့ပါခင်ဗျာ";
 </script>
 </body>
 </html>
