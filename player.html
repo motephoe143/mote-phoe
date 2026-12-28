@@ -10,35 +10,81 @@ body{margin:0;background:#111;color:#fff;font-family:sans-serif}
 .wrap{padding:12px}
 h3{font-size:16px;line-height:1.5;margin:8px 2px;word-break:break-word}
 .box{position:relative;width:100%;padding-top:56.25%;background:#000;border-radius:12px;overflow:hidden}
+.box:fullscreen{padding-top:0;width:100%;height:100%;border-radius:0}
+.box:-webkit-full-screen{padding-top:0;width:100%;height:100%;border-radius:0}
 iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-a{display:block;text-align:center;margin:16px 0;padding:13px;border-radius:12px;background:#e62117;color:#fff;text-decoration:none;font-weight:bold}
+button,a{display:block;width:100%;box-sizing:border-box;text-align:center;margin:12px 0;padding:13px;border:0;border-radius:12px;color:#fff;text-decoration:none;font-weight:bold;font-size:16px}
+button{background:#2481cc}
+a{background:#e62117}
 p{color:#bbb;font-size:13px;line-height:1.6}
 </style>
 </head>
 <body>
 <div class="wrap">
 <div class="box" id="box"></div>
+<button id="fs" type="button">⛶ အပြည့်မျက်နှာပြင် (ဘေးစောင်း)</button>
 <h3 id="title">🎵 သီချင်း</h3>
-<p>▶️ Player ကို နှိပ်ပြီး bot ထဲမှာပဲ နားထောင်ပါခင်ဗျာ။ Screen ပိတ်ရင် ရပ်သွားနိုင်ပါတယ်။ တချို့ video တွေက embed ခွင့်မပြုရင် အောက်က ခလုတ်နဲ့ YouTube မှာ ဖွင့်ပါ။</p>
+<p>▶️ Player ကို နှိပ်ပြီး bot ထဲမှာပဲ ကြည့်ပါ/နားထောင်ပါခင်ဗျာ။ ဘေးစောင်းအပြည့်ကြည့်ချင်ရင် အပေါ်က ⛶ ခလုတ်ကို နှိပ်ပါ။ Screen ပိတ်ရင် ရပ်သွားနိုင်ပါတယ်။ တချို့ video တွေက embed ခွင့်မပြုရင် အောက်က ခလုတ်နဲ့ YouTube မှာ ဖွင့်ပါ။</p>
 <a id="yt" href="https://www.youtube.com">YouTube မှာ ဖွင့်ရန်</a>
 </div>
 <script>
-try{Telegram.WebApp.ready();Telegram.WebApp.expand()}catch(e){}
+var WA=null;
+try{WA=Telegram.WebApp;WA.ready();WA.expand();}catch(e){}
 var q=new URLSearchParams(location.search);
 var v=q.get("v")||"", t=(q.get("t")||"").slice(0,120);
+var box=document.getElementById("box"), frame=null;
 if(t){document.title=t;document.getElementById("title").textContent="🎵 "+t;}
 if(/^[\w-]{11}$/.test(v)){
-  var f=document.createElement("iframe");
-  f.src="https://www.youtube-nocookie.com/embed/"+v+"?autoplay=1&playsinline=1&rel=0";
-  f.title="YouTube player";
-  f.allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-  f.allowFullscreen=true;
-  f.referrerPolicy="strict-origin-when-cross-origin";
-  document.getElementById("box").appendChild(f);
+  frame=document.createElement("iframe");
+  frame.src="https://www.youtube-nocookie.com/embed/"+v+"?autoplay=1&playsinline=1&rel=0&fs=1";
+  frame.title="YouTube player";
+  frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share";
+  frame.allowFullscreen=true;
+  frame.setAttribute("allowfullscreen","");
+  frame.setAttribute("webkitallowfullscreen","");
+  frame.referrerPolicy="strict-origin-when-cross-origin";
+  box.appendChild(frame);
   document.getElementById("yt").href="https://youtu.be/"+v;
 }else{
   document.getElementById("title").textContent="video မတွေ့ပါခင်ဗျာ";
 }
+function lockLandscape(){
+  try{
+    if(screen.orientation&&screen.orientation.lock){
+      var p=screen.orientation.lock("landscape");
+      if(p&&p.catch)p.catch(function(){});
+    }
+  }catch(e){}
+  try{if(WA&&WA.lockOrientation)WA.lockOrientation();}catch(e){}
+}
+function unlockOrientation(){
+  try{if(screen.orientation&&screen.orientation.unlock)screen.orientation.unlock();}catch(e){}
+  try{if(WA&&WA.unlockOrientation)WA.unlockOrientation();}catch(e){}
+}
+document.addEventListener("fullscreenchange",function(){
+  if(document.fullscreenElement)lockLandscape();else unlockOrientation();
+});
+document.addEventListener("webkitfullscreenchange",function(){
+  if(document.webkitFullscreenElement)lockLandscape();else unlockOrientation();
+});
+document.getElementById("fs").addEventListener("click",function(){
+  try{if(WA){WA.expand();if(WA.requestFullscreen)WA.requestFullscreen();}}catch(e){}
+  lockLandscape();
+  var el=box;
+  try{
+    var req=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen||el.msRequestFullscreen;
+    if(req){
+      var r=req.call(el);
+      if(r&&r.catch)r.catch(function(){try{frame&&frame.requestFullscreen&&frame.requestFullscreen();}catch(e){}});
+    }else if(frame){
+      var fr=frame.requestFullscreen||frame.webkitRequestFullscreen;
+      if(fr)fr.call(frame);
+    }
+  }catch(e){
+    try{frame&&frame.requestFullscreen&&frame.requestFullscreen();}catch(e2){}
+  }
+  setTimeout(lockLandscape,300);
+});
 </script>
 </body>
 </html>
