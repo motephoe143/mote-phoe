@@ -50,8 +50,8 @@ if(!titles[idx])titles[idx]=q.get("t")||"";
 var auto=true,player=null,ready=false;
 var kind=q.get("kind")||(/movie|film|ဇာတ်ကား/i.test(q.get("t")||"")?"movie":"music");
 var QUEUE_API=kind==="movie"?"https://yt-movie.yeg93680.workers.dev/queue":"https://music-bot.yeg93680.workers.dev/queue";
-// Baked-in trending Myanmar songs: workers.dev is blocked in Myanmar without VPN,
-// so old single-video buttons (1/1) still get an auto-next queue with no fetch at all.
+// Baked-in songs are ONLY used when they match the current artist (see ensureQueue).
+// Never add trending/other-artist songs into an artist's queue.
 var FALLBACK=[{"id": "C8Gci9oSnRg", "title": "Theinkpan Htun & Nan Pin Pin - ကမ်းစွန့်လှေ"}, {"id": "Q3bFaJVLlb0", "title": "ဤသို့ပြုရ - သိပ္ပံထွန်း"}, {"id": "nLyOapu_l-4", "title": "Oak Soe Khant - အနားနားတိုးခဲ့ပါ"}, {"id": "bICqnv4c_TQ", "title": "မနီးတော့တဲ့ကမ္ဘာ"}, {"id": "tF2ajfC_geY", "title": "AR-T x IVY - စောင့်နေရုံလေး"}, {"id": "lMorVhR-AWM", "title": "Bunny Phyoe - အစားထိုး"}, {"id": "FT5XBTBq1NY", "title": "Khaing Myae Thitsar, AYOON - ချစ်တတ်ပြီလား"}, {"id": "L_qkNBf63VM", "title": "မင်းအကြောင်းအိမ်မက် ~ ထူးအိမ်သင်"}, {"id": "MR2pgG4TbJk", "title": "ယဉ်ယဉ်လေးရူး - R-Zarni"}, {"id": "gDB0oPGZRLg", "title": "Thar Gan - ညို့မျက်ဝန်း"}, {"id": "v4SbMsGrwyc", "title": "စိုင်းထီးဆိုင် - ဂျိန်းဖောသူ"}, {"id": "EcxlHUzHM-w", "title": "Phyo Kyaw Htike - သစ္စာမရှိတဲ့သစ္စာ"}, {"id": "WtJ4QsuSI-Y", "title": "မြင်နိုင်မလား - ဟန်ထွန်း"}, {"id": "8665AZZtPdc", "title": "Elysian Veil - Hsu Rinaa"}];
 var titleEl=document.getElementById("title"),queueEl=document.getElementById("queue");
 function label(i){return (titles[i]||"").slice(0,80)||("သီချင်း "+(i+1));}
@@ -64,16 +64,42 @@ function addItems(items,at){
   });
   return added;
 }
-function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 var fetching=false,refills=0;
 var titlePending={};
+var ARTISTS=[["Joe Lay",["joe lay","jow lay","joelay","jowlay","ဂျိုးလေး"]],["Phyo Pyae Sone",["phyo pyae sone","ဖြိုးပြည့်စုံ"]],["Aung Htet",["aung htet","အောင်ထက်"]],["G Fatt",["g fatt"]],["Ni Ni Khin Zaw",["ni ni khin zaw","နီနီခင်ဇော်"]],["Chan Chan",["chan chan","ချမ်းချမ်း"]],["Shwe Htoo",["shwe htoo","ရွှေထူး"]],["Zaw Win Htut",["zaw win htut","ဇော်ဝင်းထွဋ်"]],["Lay Phyu",["lay phyu","လေးဖြူ"]],["Sai Sai",["sai sai","စိုင်းစိုင်း"]],["Theinkpan Htun",["theinkpan htun","သိပ္ပံထွန်း"]],["Oak Soe Khant",["oak soe khant"]],["Bunny Phyoe",["bunny phyoe"]],["R-Zarni",["r-zarni","r zarni"]],["Thar Gan",["thar gan"]],["Hsu Rinaa",["hsu rinaa"]],["Han Htun",["han htun","ဟန်ထွန်း"]]];
+function normTxt(x){return String(x||"").toLowerCase().replace(/[^a-z0-9\u1000-\u109f]+/g," ").replace(/\s+/g," ").trim();}
+function detectArtist(){
+  if(kind!=="music")return null;
+  var explicit=q.get("a")||"", hay=normTxt((q.get("t")||"")+" "+explicit);
+  for(var k=0;k<ARTISTS.length;k++){
+    var vars=ARTISTS[k][1];
+    for(var j=0;j<vars.length;j++) if(hay.indexOf(normTxt(vars[j]))>=0) return {name:ARTISTS[k][0],variants:vars.map(normTxt)};
+  }
+  if(normTxt(explicit)) return {name:explicit,variants:[normTxt(explicit)]};
+  var m=String(q.get("t")||"").match(/^\s*([A-Za-z][A-Za-z.' ]{1,38}?)\s*(?:[-\u2013|]|\/\/)\s*\S/);
+  if(m){var nm=m[1].trim(); if(nm&&nm.split(/\s+/).length<=4&&!/^(official|lyrics?|audio|video|myanmar|song|music)$/i.test(nm)) return {name:nm,variants:[normTxt(nm)]};}
+  return null;
+}
+var ARTIST=detectArtist();
+function matchesArtistText(txt){
+  if(!ARTIST)return false;
+  var hay=normTxt(txt);
+  return ARTIST.variants.some(function(v){return v&&hay.indexOf(v)>=0;});
+}
 function fetchTitle(id){
   if(titlePending[id])return;titlePending[id]=1;
   var url="https://www.youtube.com/oembed?url="+encodeURIComponent("https://www.youtube.com/watch?v="+id)+"&format=json";
   fetch(url).then(function(r){if(!r.ok)throw 0;return r.json();})
   .catch(function(){return fetch("https://noembed.com/embed?url="+encodeURIComponent("https://www.youtube.com/watch?v="+id)).then(function(r){return r.json();});})
   .then(function(d){
-    if(d&&d.title){var i=ids.indexOf(id);if(i>=0&&!titles[i]){titles[i]=String(d.title).slice(0,80);render();}}
+    if(d&&d.title){
+      var i=ids.indexOf(id); if(i<0)return;
+      // Prune old mixed queues: drop non-current items that are not this artist.
+      if(ARTIST&&i!==idx&&!matchesArtistText(d.title+" "+(d.author_name||""))){
+        ids.splice(i,1);titles.splice(i,1);if(i<idx)idx--;render();return;
+      }
+      if(!titles[i]){titles[i]=String(d.title).slice(0,80);render();}
+    }
   }).catch(function(){});
 }
 function fetchTitles(){
@@ -81,16 +107,21 @@ function fetchTitles(){
   ids.forEach(function(id,i){if(!titles[i]&&n<45){fetchTitle(id);n++;}});
 }
 function ensureQueue(){
-  // Refill early so queue reaches 40+: fallback immediately (no VPN needed), /queue in background.
-  if(kind==="music"&&ids.length-idx<=15)addItems(shuffled(FALLBACK));
+  // Same-artist only: baked-in fallback filtered to this artist, otherwise none.
+  // No trending/other-artist mixing.
+  if(kind==="music"&&ARTIST&&ids.length-idx<=15)addItems(FALLBACK.filter(function(x){return matchesArtistText(x.title);}));
   fetchTitles();
   if(fetching||ids.length-idx>15||refills>=6)return;
   fetching=true;refills++;
   var cur=ids[idx],ctrl=null,timer=null;
   try{ctrl=new AbortController();timer=setTimeout(function(){ctrl.abort();},9000);}catch(e){}
-  fetch(QUEUE_API+"?v="+encodeURIComponent(cur||"")+"&t="+encodeURIComponent(label(idx))+"&exclude="+encodeURIComponent(ids.join(",")),ctrl?{signal:ctrl.signal}:{})
+  fetch(QUEUE_API+"?v="+encodeURIComponent(cur||"")+"&t="+encodeURIComponent(label(idx))+(ARTIST?"&a="+encodeURIComponent(ARTIST.name):"")+"&exclude="+encodeURIComponent(ids.join(",")),ctrl?{signal:ctrl.signal}:{})
     .then(function(r){return r.json();})
-    .then(function(d){if(addItems(d&&d.queue)){render();fetchTitles();}})
+    .then(function(d){
+      var items=(d&&d.queue)||[];
+      if(kind==="music"&&ARTIST)items=items.filter(function(x){return matchesArtistText((x.title||"")+" "+(x.author||""));});
+      if(addItems(items)){render();fetchTitles();}
+    })
     .catch(function(){})
     .then(function(){fetching=false;if(timer)clearTimeout(timer);});
 }
