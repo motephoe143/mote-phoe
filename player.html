@@ -41,7 +41,7 @@ p{color:#bbb;font-size:13px;line-height:1.6}
 var WA=null;
 try{WA=Telegram.WebApp;WA.ready();WA.expand();}catch(e){}
 var q=new URLSearchParams(location.search);
-var ids=(q.get("queue")||q.get("v")||"").split(",").filter(function(x){return /^[\w-]{11}$/.test(x);}).slice(0,20);
+var ids=(q.get("queue")||q.get("v")||"").split(",").filter(function(x){return /^[\w-]{11}$/.test(x);}).slice(0,60);
 var titles=(q.get("qt")||"").split("|");
 var startId=q.get("v")||ids[0]||"";
 var idx=Math.max(0,ids.indexOf(startId));
@@ -65,21 +65,32 @@ function addItems(items,at){
   return added;
 }
 function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
-var fetching=false;
+var fetching=false,refills=0;
+var titlePending={};
+function fetchTitle(id){
+  if(titlePending[id])return;titlePending[id]=1;
+  var url="https://www.youtube.com/oembed?url="+encodeURIComponent("https://www.youtube.com/watch?v="+id)+"&format=json";
+  fetch(url).then(function(r){if(!r.ok)throw 0;return r.json();})
+  .catch(function(){return fetch("https://noembed.com/embed?url="+encodeURIComponent("https://www.youtube.com/watch?v="+id)).then(function(r){return r.json();});})
+  .then(function(d){
+    if(d&&d.title){var i=ids.indexOf(id);if(i>=0&&!titles[i]){titles[i]=String(d.title).slice(0,80);render();}}
+  }).catch(function(){});
+}
+function fetchTitles(){
+  var n=0;
+  ids.forEach(function(id,i){if(!titles[i]&&n<45){fetchTitle(id);n++;}});
+}
 function ensureQueue(){
-  // Single/empty queue (old buttons) or near the end: append fallback now, fetch related in background.
-  if(kind==="music"&&ids.length-idx<=2)addItems(shuffled(FALLBACK));
-  if(fetching||ids.length-idx>3)return;
-  fetching=true;
-  var cur=ids[idx],curIdx=idx,ctrl=null,timer=null;
-  try{ctrl=new AbortController();timer=setTimeout(function(){ctrl.abort();},7000);}catch(e){}
-  fetch(QUEUE_API+"?v="+encodeURIComponent(cur||"")+"&t="+encodeURIComponent(label(idx)),ctrl?{signal:ctrl.signal}:{})
+  // Refill early so queue reaches 40+: fallback immediately (no VPN needed), /queue in background.
+  if(kind==="music"&&ids.length-idx<=15)addItems(shuffled(FALLBACK));
+  fetchTitles();
+  if(fetching||ids.length-idx>15||refills>=6)return;
+  fetching=true;refills++;
+  var cur=ids[idx],ctrl=null,timer=null;
+  try{ctrl=new AbortController();timer=setTimeout(function(){ctrl.abort();},9000);}catch(e){}
+  fetch(QUEUE_API+"?v="+encodeURIComponent(cur||"")+"&t="+encodeURIComponent(label(idx))+"&exclude="+encodeURIComponent(ids.join(",")),ctrl?{signal:ctrl.signal}:{})
     .then(function(r){return r.json();})
-    .then(function(d){
-      // Insert related right after the song that was playing when fetched, if still there.
-      var at=(ids[idx]===cur)?idx+1:ids.length;
-      if(addItems(d&&d.queue,at))render();
-    })
+    .then(function(d){if(addItems(d&&d.queue)){render();fetchTitles();}})
     .catch(function(){})
     .then(function(){fetching=false;if(timer)clearTimeout(timer);});
 }
