@@ -5,45 +5,94 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Music Player</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
 <style>
 body{margin:0;background:#111;color:#fff;font-family:sans-serif}
 .wrap{padding:12px}
 h3{font-size:16px;line-height:1.5;margin:8px 2px;word-break:break-word}
 .box{position:relative;width:100%;padding-top:56.25%;background:#000;border-radius:12px;overflow:hidden}
-iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-a{display:block;width:100%;box-sizing:border-box;text-align:center;margin:12px 0;padding:13px;border:0;border-radius:12px;color:#fff;text-decoration:none;font-weight:bold;font-size:16px}
-a{background:#e62117}
+.box iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.row{display:flex;gap:8px;margin:10px 0}
+button{flex:1;padding:12px 6px;border:0;border-radius:12px;background:#2a2a2a;color:#fff;font-weight:bold;font-size:15px}
+button:active{background:#3a3a3a}
+button.on{background:#e62117}
+button:disabled{opacity:.35}
+a{display:block;width:100%;box-sizing:border-box;text-align:center;margin:12px 0;padding:13px;border:0;border-radius:12px;color:#fff;text-decoration:none;font-weight:bold;font-size:16px;background:#e62117}
 p{color:#bbb;font-size:13px;line-height:1.6}
+#queue{margin:8px 0}
+.qitem{display:block;width:100%;box-sizing:border-box;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px;background:#1d1d1d;color:#ddd;font-weight:normal;font-size:14px;line-height:1.5;word-break:break-word}
+.qitem.cur{background:#e62117;color:#fff;font-weight:bold}
 </style>
 </head>
 <body>
 <div class="wrap">
-<div class="box" id="box"></div>
+<div class="box"><div id="player"></div></div>
 <h3 id="title">🎵 သီချင်း</h3>
-<p>▶️ Player ကို နှိပ်ပြီး bot ထဲမှာပဲ ကြည့်ပါ/နားထောင်ပါခင်ဗျာ။ Screen ပိတ်ရင် ရပ်သွားနိုင်ပါတယ်။ တချို့ video တွေက embed ခွင့်မပြုရင် အောက်က ခလုတ်နဲ့ YouTube မှာ ဖွင့်ပါ။</p>
+<div class="row">
+<button id="prev" type="button">⏮ အရင်</button>
+<button id="auto" type="button" class="on">🔁 Auto ကျော် ON</button>
+<button id="next" type="button">နောက် ⏭</button>
+</div>
+<div id="queue"></div>
+<p>▶️ Player ကို နှိပ်ပြီး bot ထဲမှာပဲ ကြည့်ပါ/နားထောင်ပါခင်ဗျာ။ သီချင်းပြီးရင် နောက်တစ်ပုဒ် Auto ကျော်ပေးပါမယ်။ Screen ပိတ်ရင် ရပ်သွားနိုင်ပါတယ်။ တချို့ video တွေက embed ခွင့်မပြုရင် အောက်က ခလုတ်နဲ့ YouTube မှာ ဖွင့်ပါ။</p>
 <a id="yt" href="https://www.youtube.com">YouTube မှာ ဖွင့်ရန်</a>
 </div>
 <script>
 var WA=null;
 try{WA=Telegram.WebApp;WA.ready();WA.expand();}catch(e){}
 var q=new URLSearchParams(location.search);
-var v=q.get("v")||"", t=(q.get("t")||"").slice(0,120);
-var box=document.getElementById("box"), frame=null;
-if(t){document.title=t;document.getElementById("title").textContent="🎵 "+t;}
-if(/^[\w-]{11}$/.test(v)){
-  frame=document.createElement("iframe");
-  frame.src="https://www.youtube-nocookie.com/embed/"+v+"?autoplay=1&playsinline=1&rel=0&fs=1";
-  frame.title="YouTube player";
-  frame.allow="accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share";
-  frame.allowFullscreen=true;
-  frame.setAttribute("allowfullscreen","");
-  frame.setAttribute("webkitallowfullscreen","");
-  frame.referrerPolicy="strict-origin-when-cross-origin";
-  box.appendChild(frame);
-  document.getElementById("yt").href="https://youtu.be/"+v;
-}else{
-  document.getElementById("title").textContent="video မတွေ့ပါခင်ဗျာ";
+var ids=(q.get("queue")||q.get("v")||"").split(",").filter(function(x){return /^[\w-]{11}$/.test(x);}).slice(0,20);
+var titles=(q.get("qt")||"").split("|");
+var startId=q.get("v")||ids[0]||"";
+var idx=Math.max(0,ids.indexOf(startId));
+if(!ids.length&&/^[\w-]{11}$/.test(startId))ids=[startId];
+if(titles.length<ids.length){var t0=q.get("t")||"";titles[idx]=t0;}
+var auto=true,player=null,ready=false;
+var titleEl=document.getElementById("title"),queueEl=document.getElementById("queue");
+function label(i){return (titles[i]||"").slice(0,80)||("သီချင်း "+(i+1));}
+function render(){
+  titleEl.textContent="🎵 "+(idx+1)+"/"+ids.length+" — "+label(idx);
+  document.title=label(idx);
+  document.getElementById("yt").href="https://youtu.be/"+ids[idx];
+  document.getElementById("prev").disabled=idx<=0;
+  document.getElementById("next").disabled=idx>=ids.length-1;
+  var ab=document.getElementById("auto");
+  ab.textContent=auto?"🔁 Auto ကျော် ON":"🔁 Auto ကျော် OFF";
+  ab.className=auto?"on":"";
+  queueEl.innerHTML="";
+  if(ids.length>1){
+    ids.forEach(function(id,i){
+      var b=document.createElement("button");
+      b.type="button";b.className="qitem"+(i===idx?" cur":"");
+      b.textContent=(i===idx?"▶️ ":"")+(i+1)+". "+label(i);
+      b.onclick=function(){go(i);};
+      queueEl.appendChild(b);
+    });
+  }
 }
+function go(i){
+  if(i<0||i>=ids.length)return;
+  idx=i;render();
+  if(ready&&player&&player.loadVideoById)player.loadVideoById(ids[idx]);
+}
+document.getElementById("prev").onclick=function(){go(idx-1);};
+document.getElementById("next").onclick=function(){go(idx+1);};
+document.getElementById("auto").onclick=function(){auto=!auto;render();};
+function onYouTubeIframeAPIReady(){
+  if(!ids.length){titleEl.textContent="video မတွေ့ပါခင်ဗျာ";return;}
+  player=new YT.Player("player",{
+    videoId:ids[idx],
+    playerVars:{autoplay:1,playsinline:1,rel:0,fs:1,enablejsapi:1},
+    events:{
+      onReady:function(e){ready=true;try{e.target.playVideo();}catch(_){}},
+      onStateChange:function(e){
+        if(e.data===YT.PlayerState.ENDED&&auto&&idx<ids.length-1)go(idx+1);
+      }
+    }
+  });
+  render();
+}
+if(ids.length)render();else titleEl.textContent="video မတွေ့ပါခင်ဗျာ";
 </script>
 </body>
 </html>
